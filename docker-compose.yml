@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: hackathon-postgres
+    environment:
+      POSTGRES_DB: hackathon_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - hackathon-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # pgAdmin
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: hackathon-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@hackathon.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - hackathon-network
+    depends_on:
+      - postgres
+
+  # Backend (Spring Boot)
+  backend:
+    build:
+      context: ./hackathon-backend
+      dockerfile: Dockerfile
+    container_name: hackathon-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hackathon_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      JWT_SECRET: hackathonSecretKeyThatShouldBeChangedInProduction
+      JWT_EXPIRATION: 86400000
+    ports:
+      - "8080:8080"
+    networks:
+      - hackathon-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  # Frontend (React)
+  frontend:
+    build:
+      context: ./hackathon-frontend
+      dockerfile: Dockerfile
+    container_name: hackathon-frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:8080/api
+    ports:
+      - "3000:3000"
+    networks:
+      - hackathon-network
+    depends_on:
+      - backend
+    stdin_open: true
+    tty: true
+
+networks:
+  hackathon-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  pgadmin_data:
